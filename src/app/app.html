@@ -1,0 +1,12 @@
+<main>
+  <!-- GCWeb-style language toggle: the link text is in the other language, marked with `lang`. -->
+  <p class="text-right">
+    @if (lang() === 'fr') {
+      <button type="button" class="btn btn-link" lang="en" (click)="setLang('en')">English</button>
+    } @else {
+      <button type="button" class="btn btn-link" lang="fr" (click)="setLang('fr')">Français</button>
+    }
+  </p>
+
+  <app-form-timepicker [control]="form.get('scheduledTime')" [label]="'demo.scheduledTime'"/>
+</main>

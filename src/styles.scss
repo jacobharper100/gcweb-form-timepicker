@@ -1,0 +1,10 @@
+// Font, colours and form styles come from the GCWeb theme loaded in index.html.
+body {
+  min-height: 100vh; // So clicks anywhere land in <body>, where the CDK detects outside clicks.
+}
+
+main {
+  margin: 48px auto;
+  padding: 0 16px;
+  max-width: 480px;
+}

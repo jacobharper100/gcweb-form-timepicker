@@ -1,0 +1,116 @@
+// The label, `.form-group` and `.form-control` get their base look from the app's GCWeb theme.
+// Everything here uses GCWeb's own values, so the component needs no other stylesheet.
+$gc-brand: #26374a; // GCWeb brand dark blue
+$gc-text: #333;
+
+:host {
+  display: block;
+  width: fit-content; // Shrinks to the label, and the field below stretches to match.
+}
+
+.app-form-timepicker-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+
+  // GCWeb's `.form-control:focus`, but focus lands on the segments inside, not on the field itself.
+  &:focus-within {
+    border-color: #66afe9;
+    outline: 0;
+    box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.075), 0 0 8px rgba(102, 175, 233, 0.6);
+  }
+}
+
+.app-form-timepicker-segments {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-form-timepicker-segment {
+  outline: none;
+  border-radius: 2px;
+  padding: 0 1px;
+
+  &:focus {
+    background: $gc-brand;
+    color: #fff;
+  }
+}
+
+.app-form-timepicker-toggle {
+  display: flex;
+  margin: -4px 0;
+  padding: 2px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: $gc-text;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid $gc-brand;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.38;
+  }
+}
+
+// Styled like GCWeb's `.dropdown-menu`.
+.app-form-timepicker-panel {
+  display: flex;
+  gap: 4px;
+  padding: 8px;
+  box-sizing: border-box;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 4px;
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.175);
+  background: #fff;
+  color: $gc-text;
+  font-size: 16px;
+  line-height: 1.4375;
+
+  @media (forced-colors: active) {
+    outline: solid 1px;
+  }
+}
+
+.app-form-timepicker-column {
+  position: relative; // `offsetTop` of the options is measured against the column.
+  display: flex;
+  flex-direction: column;
+  max-height: 256px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+
+  button {
+    padding: 8px 16px;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+
+    &:hover {
+      background: #eaebed;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $gc-brand;
+      outline-offset: -2px;
+    }
+
+    &[aria-pressed='true'] {
+      background: $gc-brand;
+      color: #fff;
+
+      @media (forced-colors: active) {
+        outline: 2px solid;
+      }
+    }
+  }
+}

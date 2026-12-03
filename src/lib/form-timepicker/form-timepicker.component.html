@@ -1,0 +1,77 @@
+<label [id]="labelId" (click)="focus()">{{ label() | translate }}</label>
+
+<!-- The `disabled` attribute is only there so GCWeb's `.form-control[disabled]` styling applies. -->
+<div
+  #field
+  class="form-control app-form-timepicker-field"
+  role="group"
+  [attr.aria-labelledby]="labelId"
+  [attr.aria-disabled]="disabled()"
+  [attr.disabled]="disabled() ? '' : null"
+  (focusout)="onFocusOut($event)">
+  <span class="app-form-timepicker-segments">
+    <span
+      #hourEl
+      class="app-form-timepicker-segment"
+      role="spinbutton"
+      [attr.aria-label]="text().hours"
+      aria-valuemin="0"
+      aria-valuemax="23"
+      [attr.aria-valuenow]="hour()"
+      [attr.aria-valuetext]="hour() === null ? text().empty : pad(hour())"
+      [attr.aria-disabled]="disabled()"
+      [tabIndex]="disabled() ? -1 : 0"
+      (focus)="onSegmentFocus()"
+      (keydown)="onSegmentKeydown('hour', $event)">{{ pad(hour()) }}</span>
+    <span aria-hidden="true">:</span>
+    <span
+      #minuteEl
+      class="app-form-timepicker-segment"
+      role="spinbutton"
+      [attr.aria-label]="text().minutes"
+      aria-valuemin="0"
+      aria-valuemax="59"
+      [attr.aria-valuenow]="minute()"
+      [attr.aria-valuetext]="minute() === null ? text().empty : pad(minute())"
+      [attr.aria-disabled]="disabled()"
+      [tabIndex]="disabled() ? -1 : 0"
+      (focus)="onSegmentFocus()"
+      (keydown)="onSegmentKeydown('minute', $event)">{{ pad(minute()) }}</span>
+  </span>
+
+  <button
+    type="button"
+    class="app-form-timepicker-toggle"
+    [attr.aria-label]="text().chooseTime"
+    aria-haspopup="dialog"
+    [attr.aria-expanded]="isOpen()"
+    [disabled]="disabled()"
+    (click)="isOpen() ? close() : open()">
+    <svg width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" focusable="false" aria-hidden="true">
+      <path d="m612-292 56-56-148-148v-184h-80v216l172 172ZM480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-400Zm0 320q133 0 226.5-93.5T800-480q0-133-93.5-226.5T480-800q-133 0-226.5 93.5T160-480q0 133 93.5 226.5T480-160Z"/>
+    </svg>
+  </button>
+</div>
+
+<ng-template
+  cdkConnectedOverlay
+  [cdkConnectedOverlayOrigin]="field"
+  [cdkConnectedOverlayOpen]="isOpen()"
+  [cdkConnectedOverlayPositions]="positions"
+  (attach)="onPanelAttach()"
+  (detach)="close()"
+  (overlayOutsideClick)="onOutsideClick($event)"
+  (overlayKeydown)="onPanelKeydown($event)">
+  <div #panel class="app-form-timepicker-panel" role="dialog" [attr.aria-label]="text().chooseTime" (focusout)="onFocusOut($event)">
+    <div class="app-form-timepicker-column" role="group" [attr.aria-label]="text().hours" (keydown)="onColumnKeydown($event)">
+      @for (h of hours; track h) {
+        <button type="button" [attr.aria-pressed]="h === hour()" [tabIndex]="h === (hour() ?? 0) ? 0 : -1" (click)="pick('hour', h)">{{ pad(h) }}</button>
+      }
+    </div>
+    <div class="app-form-timepicker-column" role="group" [attr.aria-label]="text().minutes" (keydown)="onColumnKeydown($event)">
+      @for (m of minutes; track m) {
+        <button type="button" [attr.aria-pressed]="m === minute()" [tabIndex]="m === (minute() ?? 0) ? 0 : -1" (click)="pick('minute', m)">{{ pad(m) }}</button>
+      }
+    </div>
+  </div>
+</ng-template>
