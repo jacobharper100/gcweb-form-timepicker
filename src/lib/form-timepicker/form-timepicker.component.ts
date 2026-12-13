@@ -32,9 +32,22 @@ const TEXT = {
   fr: {hours: 'Heures', minutes: 'Minutes', chooseTime: "Choisir l'heure", empty: 'vide'},
 };
 
+/**
+ * Formats one segment of the time for display, always as two digits.
+ *
+ * @param n The hour (0-23) or minute (0-59), or `null` when the segment is empty.
+ * @returns The zero-padded number (`7` → `"07"`), or `"--"` for an empty segment.
+ */
 const pad = (n: number | null) => (n === null ? '--' : String(n).padStart(2, '0'));
 
-/** Parses 24-hour `HH:mm` (optionally `:ss`, ignored) into `[hours, minutes]`, else `null`. */
+/**
+ * Parses a 24-hour time string into its hours and minutes. Used to read the form control's value,
+ * so anything that isn't strictly 24-hour (e.g. `"7:05"`, `"2:30 PM"`, `"24:00"`) is rejected.
+ *
+ * @param value The value to parse. Only strings in the form `HH:mm` or `HH:mm:ss` are accepted; seconds
+ *   are ignored. Any other type (`null`, numbers, objects) is rejected.
+ * @returns `[hours, minutes]` as numbers, or `null` if `value` isn't a valid 24-hour time.
+ */
 export function parseHHmm(value: unknown): [number, number] | null {
   const m = typeof value === 'string' ? value.match(/^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/) : null;
   return m ? [+m[1], +m[2]] : null;
@@ -72,6 +85,11 @@ export class FormTimepickerComponent {
   protected readonly minutes = Array.from({length: 60}, (_, i) => i);
   protected readonly positions = POSITIONS;
   protected readonly pad = pad;
+  /**
+   * The component's own screen-reader text in the current language. Recomputes whenever ngx-translate's
+   * current language changes, so switching language updates the component live.
+   * Takes no inputs; `fr` and regional French codes (e.g. `fr-CA`) get French, anything else English.
+   */
   protected readonly text = computed(() => TEXT[this.translate.currentLang()?.startsWith('fr') ? 'fr' : 'en']);
 
   private readonly injector = inject(Injector);
@@ -81,7 +99,13 @@ export class FormTimepickerComponent {
   private readonly minuteEl = viewChild.required<ElementRef<HTMLElement>>('minuteEl');
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
 
-  /** `control`, failing loudly when `form.get()` found nothing (usually a mistyped control name). */
+  /**
+   * The `control` input, guaranteed non-null. Everything inside the component reads the control through
+   * this, so a missing control fails loudly with a clear message instead of an obscure error later.
+   * Takes no inputs; re-evaluates when a different control is passed to `[control]`.
+   *
+   * @throws Error when `control` is `null`, which usually means `form.get()` was given a mistyped name.
+   */
   private readonly ctrl = computed(() => {
     const control = this.control();
     if (!control) {
@@ -92,6 +116,12 @@ export class FormTimepickerComponent {
     return control;
   });
 
+  /**
+   * The time currently shown in the segments, in the format written to the form control.
+   * Takes no inputs; recomputes when either segment changes.
+   *
+   * @returns `"HH:mm"` when both segments are filled, or `null` while either one is empty.
+   */
   private readonly value = computed(() => {
     const h = this.hour();
     const m = this.minute();
@@ -101,10 +131,19 @@ export class FormTimepickerComponent {
   /** Digits typed so far into the focused segment, e.g. "1" while waiting for "13". */
   private buffer = '';
 
+  /**
+   * Keeps the component in step with the form control. Whenever the control's value or disabled state
+   * changes (including `setValue`, `disable()` and `enable()` called from outside), the segments and
+   * disabled state are updated to match. If a different control is passed to `[control]`, it stops
+   * listening to the old one and starts on the new one. Takes no inputs.
+   */
   constructor() {
-    // Mirror the control's value and disabled state, including changes made from outside.
     effect(onCleanup => {
       const control = this.ctrl();
+      /**
+       * Copies the control's current value and disabled state into the component, and closes the
+       * dropdown if the control has been disabled. Takes no inputs; reads `control` directly.
+       */
       const sync = () => {
         // Skip our own writes: a half-filled entry writes null and must not wipe the filled segment.
         if (control.value !== this.value()) {
@@ -123,19 +162,33 @@ export class FormTimepickerComponent {
     });
   }
 
-  /** Focuses the hours segment, like `focus()` on a native input. */
+  /**
+   * Moves keyboard focus to the hours segment, like calling `focus()` on a native input. Used by the
+   * label so clicking it focuses the field, and available to the app (e.g. to focus a field with an error).
+   * Takes no inputs.
+   */
   focus(): void {
     this.focusSegment('hour');
   }
 
-  /** Opens the dropdown. */
+  /**
+   * Opens the dropdown with the hour and minute columns. Does nothing while the control is disabled.
+   * Once open, focus moves to the selected hour (or the first hour if none is selected).
+   * Takes no inputs.
+   */
   open(): void {
     if (!this.disabled()) {
       this.isOpen.set(true);
     }
   }
 
-  /** Closes the dropdown, optionally moving focus back to the hours segment. */
+  /**
+   * Closes the dropdown. Does nothing if it's already closed.
+   *
+   * @param restoreFocus `true` to move focus back to the hours segment, used when the dropdown was
+   *   being used with the keyboard (Escape, or picking a minute) so focus isn't lost. Defaults to `false`,
+   *   e.g. for outside clicks, where focus has already moved somewhere else.
+   */
   close(restoreFocus = false): void {
     if (this.isOpen()) {
       this.isOpen.set(false);
@@ -147,10 +200,23 @@ export class FormTimepickerComponent {
 
   // Segments
 
+  /**
+   * Called when the hours or minutes segment receives focus. Clears any half-typed digit, so typing in
+   * a freshly focused segment always starts a new value. Takes no inputs.
+   */
   protected onSegmentFocus(): void {
     this.buffer = '';
   }
 
+  /**
+   * Handles a key press in the hours or minutes segment: digits type a value, ↑/↓ change it, ←/→ (or
+   * `:` / `.` in the hours) switch segment, Backspace/Delete clear it, and Alt+↓ opens the dropdown.
+   * Handled keys have their default action prevented; all other keys (e.g. Tab) pass through untouched.
+   * Ignored entirely while the control is disabled.
+   *
+   * @param segment Which segment received the key press: `'hour'` or `'minute'`.
+   * @param event The keyboard event from that segment.
+   */
   protected onSegmentKeydown(segment: Segment, event: KeyboardEvent): void {
     if (this.disabled()) {
       return;
@@ -177,6 +243,11 @@ export class FormTimepickerComponent {
 
   // Dropdown
 
+  /**
+   * Called when the dropdown has been added to the page. After it renders, each column is scrolled so
+   * its selected option is centred, and focus moves to the selected hour (or the first hour if nothing
+   * is selected) so the dropdown can be used straight away with the keyboard. Takes no inputs.
+   */
   protected onPanelAttach(): void {
     afterNextRender(
       () => {
@@ -196,13 +267,24 @@ export class FormTimepickerComponent {
     );
   }
 
+  /**
+   * Closes the dropdown when the user clicks anywhere outside it. Clicks on the field itself (including
+   * the clock toggle) are ignored here, because the toggle opens and closes the dropdown on its own.
+   *
+   * @param event The click event, reported by the CDK overlay for clicks outside the dropdown.
+   */
   protected onOutsideClick(event: MouseEvent): void {
-    // Clicks on the field (including the toggle) are handled by the field itself.
     if (!this.field().nativeElement.contains(event.target as Node)) {
       this.close();
     }
   }
 
+  /**
+   * Handles key presses anywhere in the dropdown: Escape closes it and returns focus to the hours
+   * segment. Other keys are left to the columns and buttons.
+   *
+   * @param event The keyboard event, reported by the CDK overlay for keys pressed while the dropdown is open.
+   */
   protected onPanelKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -210,7 +292,12 @@ export class FormTimepickerComponent {
     }
   }
 
-  /** Arrow keys move between options in a column; each column is a single Tab stop. */
+  /**
+   * Moves focus between options in a dropdown column with ↓ and ↑. Each column is a single Tab stop,
+   * so arrows (not Tab) move within it. At the first or last option the key does nothing.
+   *
+   * @param event The keyboard event from an option button in the hours or minutes column.
+   */
   protected onColumnKeydown(event: KeyboardEvent): void {
     const target = event.target as HTMLElement;
     const next =
@@ -221,6 +308,14 @@ export class FormTimepickerComponent {
     }
   }
 
+  /**
+   * Selects an option clicked (or activated with Enter/Space) in the dropdown and writes the new time to
+   * the control. Picking a minute closes the dropdown and returns focus to the field, but only once an
+   * hour has also been chosen; picking an hour keeps it open so the minute can be chosen next.
+   *
+   * @param segment Which column the option belongs to: `'hour'` or `'minute'`.
+   * @param value The option's number: 0-23 for an hour, 0-59 for a minute.
+   */
   protected pick(segment: Segment, value: number): void {
     this.set(segment, value);
     if (segment === 'minute' && this.hour() !== null) {
@@ -228,7 +323,14 @@ export class FormTimepickerComponent {
     }
   }
 
-  /** Runs for both the field and the dropdown, which live in different parts of the DOM. */
+  /**
+   * Called when focus leaves the field or the dropdown (which live in different parts of the page).
+   * If focus has moved to somewhere outside both, the dropdown closes and the control is marked as
+   * touched, as a native input does on blur. Moving between the segments, the toggle and the dropdown
+   * doesn't count as leaving.
+   *
+   * @param event The focus event; its `relatedTarget` is the element receiving focus, or `null` if none.
+   */
   protected onFocusOut(event: FocusEvent): void {
     const next = event.relatedTarget as Node | null;
     const stillInside =
@@ -241,7 +343,15 @@ export class FormTimepickerComponent {
 
   // Internals
 
-  /** Native-style typing: "1" waits for a second digit, "13" commits; "7" commits right away. */
+  /**
+   * Types one digit into a segment, the way a native time input does. A digit that could start a
+   * two-digit value (0-2 for hours, 0-5 for minutes) waits for a second digit ("1" then "3" → 13);
+   * a higher digit is final straight away ("7" → 07). If two digits would exceed the maximum (e.g. "25"
+   * for hours), the second digit starts over (→ 05). A finished hour moves focus on to the minutes.
+   *
+   * @param segment The segment being typed into: `'hour'` or `'minute'`.
+   * @param digit The digit typed, 0-9.
+   */
   private typeDigit(segment: Segment, digit: number): void {
     const combined = +(this.buffer + digit);
     let done: boolean;
@@ -258,6 +368,13 @@ export class FormTimepickerComponent {
     }
   }
 
+  /**
+   * Steps a segment up or down by one, wrapping around at the ends (23 → 00 for hours, 59 → 00 for
+   * minutes, and the reverse). An empty segment starts at 00 going up, or at the maximum going down.
+   *
+   * @param segment The segment to change: `'hour'` or `'minute'`.
+   * @param dir `1` to step up (↑), `-1` to step down (↓).
+   */
   private spin(segment: Segment, dir: 1 | -1): void {
     const size = MAX[segment] + 1;
     const current = this[segment]();
@@ -265,6 +382,14 @@ export class FormTimepickerComponent {
     this.set(segment, current === null ? (dir > 0 ? 0 : size - 1) : (current + dir + size) % size);
   }
 
+  /**
+   * Sets one segment and writes the resulting time to the form control, marking the control dirty.
+   * The control gets `"HH:mm"` when both segments are filled, or `null` while either is empty.
+   * Every user edit goes through here.
+   *
+   * @param segment The segment to set: `'hour'` or `'minute'`.
+   * @param value The new value (0-23 for hours, 0-59 for minutes), or `null` to clear the segment.
+   */
   private set(segment: Segment, value: number | null): void {
     this[segment].set(value);
     const control = this.ctrl();
@@ -272,6 +397,11 @@ export class FormTimepickerComponent {
     control.markAsDirty();
   }
 
+  /**
+   * Moves keyboard focus to a segment and clears any half-typed digit, so typing there starts fresh.
+   *
+   * @param segment The segment to focus: `'hour'` or `'minute'`.
+   */
   private focusSegment(segment: Segment): void {
     this.buffer = '';
     (segment === 'hour' ? this.hourEl() : this.minuteEl()).nativeElement.focus();
